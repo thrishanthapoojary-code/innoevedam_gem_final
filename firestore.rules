@@ -1,0 +1,694 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Safety Net (default deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // Global Primitives & Identity Helpers
+    // -----------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email.lower() == 'uxui688@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function hasActiveWorkspaceProfile() {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isManagerOrAdmin() {
+      return isAdmin() || (
+        hasActiveWorkspaceProfile() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'manager']
+      );
+    }
+
+    function isMemberOfTeam(teamId) {
+      return isAdmin() || (
+        hasActiveWorkspaceProfile() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.teamId == teamId
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidTaskList(arr) {
+      return arr is list && arr.size() <= 30 && (arr.size() == 0 || arr[0] is map);
+    }
+
+    // -----------------------------------------------------------------------
+    // Entity Validation Blueprints (Pillar 2: Anti-Update-Gap)
+    // -----------------------------------------------------------------------
+    function isValidAdminMarker(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        isValidString(data.email, 3, 254) &&
+        isValidString(data.grantedBy, 1, 128) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWorkspaceUser(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'email', 'name', 'initials', 'title',
+          'role', 'teamId', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'name', 'initials', 'title',
+          'role', 'teamId', 'status', 'photoURL', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        isValidString(data.email, 3, 254) &&
+        isValidString(data.name, 1, 120) &&
+        isValidString(data.initials, 1, 4) &&
+        isValidString(data.title, 1, 120) &&
+        data.role in ['admin', 'manager', 'member'] &&
+        isValidId(data.teamId) &&
+        data.teamId.size() <= 64 &&
+        data.status in ['active', 'pending', 'disabled'] &&
+        (!('photoURL' in data) || isValidString(data.photoURL, 0, 512)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAccessRequest(data, requestId) {
+      return data.keys().hasAll([
+          'requestId', 'requesterUid', 'email', 'name',
+          'requestedTeamId', 'requestedRole', 'note', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'requestId', 'requesterUid', 'email', 'name',
+          'requestedTeamId', 'requestedRole', 'note', 'status',
+          'reviewedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.requestId == requestId &&
+        isValidId(data.requestId) &&
+        isValidId(data.requesterUid) &&
+        isValidString(data.email, 3, 254) &&
+        isValidString(data.name, 1, 120) &&
+        isValidId(data.requestedTeamId) &&
+        data.requestedTeamId.size() <= 64 &&
+        data.requestedRole in ['member', 'manager', 'admin'] &&
+        isValidString(data.note, 0, 500) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('reviewedBy' in data) || isValidString(data.reviewedBy, 0, 254)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTeam(data, teamId) {
+      return data.keys().hasAll([
+          'teamId', 'name', 'shortCode', 'lead', 'leadTitle',
+          'initials', 'sla', 'headcount', 'color',
+          'dependencies', 'confidentialFields', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'teamId', 'name', 'shortCode', 'lead', 'leadTitle',
+          'initials', 'sla', 'headcount', 'color',
+          'dependencies', 'confidentialFields', 'updatedAt'
+        ]) &&
+        data.teamId == teamId &&
+        isValidId(data.teamId) &&
+        data.teamId.size() <= 64 &&
+        isValidString(data.name, 1, 120) &&
+        isValidString(data.shortCode, 1, 12) &&
+        isValidString(data.lead, 1, 120) &&
+        isValidString(data.leadTitle, 1, 120) &&
+        isValidString(data.initials, 1, 4) &&
+        isValidString(data.sla, 1, 80) &&
+        data.headcount is int && data.headcount >= 1 && data.headcount <= 100000 &&
+        isValidString(data.color, 4, 16) &&
+        isValidStringList(data.dependencies, 30) &&
+        isValidStringList(data.confidentialFields, 30) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDecision(data, decisionId) {
+      return data.keys().hasAll([
+          'decisionId', 'title', 'summary', 'status', 'ownerId',
+          'ownerTeamId', 'isConfidential', 'classification',
+          'blastRadiusScore', 'blastRadiusLabel', 'affectedHeadcount',
+          'financialExposure', 'slaExposure', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'decisionId', 'title', 'summary', 'status', 'ownerId',
+          'ownerTeamId', 'isConfidential', 'classification',
+          'blastRadiusScore', 'blastRadiusLabel', 'affectedHeadcount',
+          'financialExposure', 'slaExposure', 'aiRecommendation',
+          'createdAt', 'updatedAt', 'approvedAt', 'reversedAt'
+        ]) &&
+        data.decisionId == decisionId &&
+        isValidId(data.decisionId) &&
+        isValidString(data.title, 1, 200) &&
+        isValidString(data.summary, 1, 2000) &&
+        data.status in ['draft', 'pending_approval', 'approved', 'reversed'] &&
+        isValidId(data.ownerId) &&
+        isValidId(data.ownerTeamId) &&
+        data.ownerTeamId.size() <= 64 &&
+        data.isConfidential is bool &&
+        data.classification in ['CONFIDENTIAL - EXEC/LEGAL ONLY', 'SCOPED TEAM', 'ORG-WIDE'] &&
+        data.blastRadiusScore is int && data.blastRadiusScore >= 0 && data.blastRadiusScore <= 100 &&
+        isValidString(data.blastRadiusLabel, 1, 80) &&
+        data.affectedHeadcount is int && data.affectedHeadcount >= 0 && data.affectedHeadcount <= 100000 &&
+        isValidString(data.financialExposure, 1, 160) &&
+        isValidString(data.slaExposure, 1, 160) &&
+        (!('aiRecommendation' in data) || isValidString(data.aiRecommendation, 0, 1000)) &&
+        (!('approvedAt' in data) || data.approvedAt == null || isValidString(data.approvedAt, 0, 64)) &&
+        (!('reversedAt' in data) || data.reversedAt == null || isValidString(data.reversedAt, 0, 64)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRippleNode(data, nodeId) {
+      return data.keys().hasAll([
+          'nodeId', 'decisionId', 'targetTeamId', 'orderHop',
+          'consequence', 'redactedConsequence', 'actionItem', 'tasks',
+          'ownerName', 'dueDate', 'slaCountdown', 'acknowledged', 'blocked',
+          'visibility', 'reversalStep', 'reversalPlaybook', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'nodeId', 'decisionId', 'targetTeamId', 'orderHop',
+          'consequence', 'redactedConsequence', 'actionItem', 'tasks',
+          'ownerName', 'dueDate', 'slaCountdown', 'acknowledged', 'blocked',
+          'blockerReason', 'visibility', 'reversalStep', 'reversalPlaybook',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.nodeId == nodeId &&
+        isValidId(data.nodeId) &&
+        isValidId(data.decisionId) &&
+        isValidId(data.targetTeamId) &&
+        data.targetTeamId.size() <= 64 &&
+        data.orderHop in [1, 2] &&
+        isValidString(data.consequence, 0, 1200) &&
+        isValidString(data.redactedConsequence, 0, 600) &&
+        isValidString(data.actionItem, 0, 1000) &&
+        isValidTaskList(data.tasks) &&
+        isValidString(data.ownerName, 1, 120) &&
+        isValidString(data.dueDate, 1, 32) &&
+        isValidString(data.slaCountdown, 1, 64) &&
+        data.acknowledged is bool &&
+        data.blocked is bool &&
+        (!('blockerReason' in data) || isValidString(data.blockerReason, 0, 400)) &&
+        data.visibility in ['need_to_know', 'org_wide'] &&
+        isValidString(data.reversalStep, 0, 1000) &&
+        isValidStringList(data.reversalPlaybook, 20) &&
+        data.status in ['pending', 'active', 'completed', 'reversed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll([
+          'logId', 'action', 'category', 'actorUid',
+          'actorEmail', 'actorRole', 'targetId', 'summary', 'timestamp'
+        ]) &&
+        data.keys().hasOnly([
+          'logId', 'action', 'category', 'actorUid',
+          'actorEmail', 'actorRole', 'targetId', 'summary', 'timestamp'
+        ]) &&
+        data.logId == logId &&
+        isValidId(data.logId) &&
+        isValidString(data.action, 1, 80) &&
+        data.category in ['approval', 'reversal', 'execution', 'governance'] &&
+        isValidId(data.actorUid) &&
+        isValidString(data.actorEmail, 3, 254) &&
+        data.actorRole in ['admin', 'manager', 'member'] &&
+        isValidString(data.targetId, 1, 128) &&
+        isValidString(data.summary, 1, 500) &&
+        data.timestamp is timestamp;
+    }
+
+    function isValidAdminIntegrationKey(data, keyId) {
+      return data.keys().hasAll([
+          'keyId', 'label', 'provider', 'environment',
+          'keyPreview', 'fingerprint', 'status', 'createdBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'keyId', 'label', 'provider', 'environment',
+          'keyPreview', 'fingerprint', 'status', 'createdBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keyId == keyId &&
+        isValidId(data.keyId) &&
+        isValidString(data.label, 1, 100) &&
+        isValidString(data.provider, 1, 64) &&
+        data.environment in ['production', 'staging', 'sandbox'] &&
+        isValidString(data.keyPreview, 4, 40) &&
+        isValidString(data.fingerprint, 8, 64) &&
+        data.status in ['active', 'revoked'] &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceSetting(data, settingId) {
+      return data.keys().hasAll([
+          'settingId', 'geminiModel', 'geminiApiMode',
+          'thinkingLevel', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'settingId', 'geminiModel', 'geminiApiMode',
+          'thinkingLevel', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.settingId == settingId &&
+        isValidId(data.settingId) &&
+        data.settingId.size() <= 64 &&
+        data.geminiModel in [
+          'gemini-3.1-flash-lite',
+          'gemini-4-hydrogen',
+          'gemini-2.5-flash-lite',
+          'gemini-2.5-flash',
+          'gemini-4-neon',
+          'gemini-4-carbon'
+        ] &&
+        data.geminiApiMode in [
+          'structured_impact_graph',
+          'executive_risk_audit',
+          'rapid_triage'
+        ] &&
+        data.thinkingLevel in ['LOW', 'MEDIUM', 'HIGH'] &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, notifId) {
+      return data.keys().hasAll([
+          'notifId', 'category', 'recipientScope', 'targetTeamIds',
+          'actorUid', 'actorName', 'actorRole', 'title', 'message',
+          'severity', 'route', 'targetId', 'readBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'notifId', 'category', 'recipientScope', 'recipientUid',
+          'targetTeamIds', 'actorUid', 'actorName', 'actorRole', 'title',
+          'message', 'severity', 'route', 'targetId', 'readBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.notifId == notifId &&
+        isValidId(data.notifId) &&
+        data.category in [
+          'user_accepted',
+          'user_completed',
+          'user_request',
+          'boss_added_decision',
+          'boss_added_user',
+          'boss_updated_role'
+        ] &&
+        data.recipientScope in ['boss', 'users', 'user'] &&
+        (!('recipientUid' in data) || isValidString(data.recipientUid, 0, 128)) &&
+        isValidStringList(data.targetTeamIds, 30) &&
+        isValidId(data.actorUid) &&
+        isValidString(data.actorName, 1, 120) &&
+        data.actorRole in ['admin', 'manager', 'member'] &&
+        isValidString(data.title, 1, 140) &&
+        isValidString(data.message, 1, 500) &&
+        data.severity in ['cyan', 'amber', 'emerald', 'crimson'] &&
+        isValidString(data.route, 1, 128) &&
+        isValidString(data.targetId, 1, 128) &&
+        isValidStringList(data.readBy, 100) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // -----------------------------------------------------------------------
+    // 1. /admins/{uid} — Trusted Admin Lookup Table
+    // -----------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(uid) &&
+        isValidAdminMarker(incoming(), uid) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    // -----------------------------------------------------------------------
+    // 2. /users/{userId} — PII-Isolated Workspace Members
+    // Every verified Google user receives pre-assigned 'member' role on first sign-in.
+    // Higher roles ('manager', 'admin') can ONLY be granted by an Admin.
+    // -----------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (
+        isVerified() && (
+          resource.data.uid == request.auth.uid ||
+          resource.data.email == request.auth.token.email ||
+          resource.data.email == request.auth.token.email.lower()
+        )
+      );
+
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isValidWorkspaceUser(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().email.lower() == request.auth.token.email.lower() &&
+            incoming().role == 'member' &&
+            incoming().status == 'active'
+          )
+        );
+
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidWorkspaceUser(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'initials', 'title', 'teamId', 'photoURL', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. /access_requests/{requestId} — Role Upgrade & Permission Queue
+    // -----------------------------------------------------------------------
+    match /access_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (
+        isAdmin() || existing().requesterUid == request.auth.uid
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.requesterUid == request.auth.uid);
+
+      allow create: if isVerified() &&
+        isValidId(requestId) &&
+        isValidAccessRequest(incoming(), requestId) &&
+        incoming().requesterUid == request.auth.uid &&
+        incoming().email.lower() == request.auth.token.email.lower() &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(requestId) &&
+        isValidAccessRequest(incoming(), requestId) &&
+        incoming().requestId == existing().requestId &&
+        incoming().requesterUid == existing().requesterUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().requesterUid == request.auth.uid &&
+            incoming().email.lower() == request.auth.token.email.lower() &&
+            incoming().status == 'pending' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'requestedTeamId', 'requestedRole', 'note', 'status', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    // -----------------------------------------------------------------------
+    // 4. /teams/{teamId} — Organizational Topology
+    // -----------------------------------------------------------------------
+    match /teams/{teamId} {
+      allow get: if isValidId(teamId) && (isAdmin() || hasActiveWorkspaceProfile());
+      allow list: if isAdmin() || (
+        hasActiveWorkspaceProfile() && resource.data.teamId >= ''
+      );
+
+      allow create: if isAdmin() &&
+        isValidId(teamId) &&
+        isValidTeam(incoming(), teamId) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(teamId) &&
+        isValidTeam(incoming(), teamId) &&
+        incoming().teamId == existing().teamId &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isManagerOrAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['dependencies', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(teamId);
+    }
+
+    // -----------------------------------------------------------------------
+    // 5. /decisions/{decisionId} — Enterprise Decisions
+    // -----------------------------------------------------------------------
+    match /decisions/{decisionId} {
+      allow get: if isValidId(decisionId) && (isAdmin() || hasActiveWorkspaceProfile());
+      allow list: if isAdmin() || (
+        hasActiveWorkspaceProfile() && resource.data.decisionId >= ''
+      );
+
+      allow create: if isVerified() &&
+        isValidId(decisionId) &&
+        isValidDecision(incoming(), decisionId) &&
+        isManagerOrAdmin() &&
+        (isAdmin() || incoming().ownerId == request.auth.uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(decisionId) &&
+        isValidDecision(incoming(), decisionId) &&
+        incoming().decisionId == existing().decisionId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().status != 'reversed' &&
+            isManagerOrAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'approvedAt', 'reversedAt', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(decisionId);
+    }
+
+    // -----------------------------------------------------------------------
+    // 6. /ripple_nodes/{nodeId} — Team Ripple Nodes & Execution Tasks
+    // -----------------------------------------------------------------------
+    match /ripple_nodes/{nodeId} {
+      allow get: if isValidId(nodeId) && (isAdmin() || hasActiveWorkspaceProfile());
+      allow list: if isAdmin() || (
+        hasActiveWorkspaceProfile() && resource.data.decisionId >= ''
+      );
+
+      allow create: if isVerified() &&
+        isValidId(nodeId) &&
+        isValidRippleNode(incoming(), nodeId) &&
+        isManagerOrAdmin() &&
+        existsAfter(/databases/$(database)/documents/decisions/$(incoming().decisionId)) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(nodeId) &&
+        isValidRippleNode(incoming(), nodeId) &&
+        incoming().nodeId == existing().nodeId &&
+        incoming().decisionId == existing().decisionId &&
+        incoming().targetTeamId == existing().targetTeamId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().status != 'reversed' &&
+            (
+              isMemberOfTeam(existing().targetTeamId) ||
+              (hasActiveWorkspaceProfile() && existing().visibility == 'org_wide')
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'acknowledged', 'tasks', 'status', 'blocked', 'blockerReason', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().status != 'reversed' &&
+            isManagerOrAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'acknowledged', 'tasks', 'status', 'blocked', 'blockerReason', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(nodeId);
+    }
+
+    // -----------------------------------------------------------------------
+    // 7. /audit_logs/{logId} — Immutable Governance & Execution Trail
+    // -----------------------------------------------------------------------
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isManagerOrAdmin();
+      allow list: if isAdmin() ||
+        (isVerified() && resource.data.actorUid == request.auth.uid) ||
+        (isManagerOrAdmin() && resource.data.logId >= '');
+
+      allow create: if isVerified() &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming(), logId) &&
+        (isAdmin() || (hasActiveWorkspaceProfile() && incoming().actorUid == request.auth.uid)) &&
+        incoming().timestamp == request.time;
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    // -----------------------------------------------------------------------
+    // 8. /admin_integrations/{keyId} — Admin-Only API Key Registry
+    // -----------------------------------------------------------------------
+    match /admin_integrations/{keyId} {
+      allow get: if isAdmin() && isValidId(keyId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(keyId) &&
+        isValidAdminIntegrationKey(incoming(), keyId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(keyId) &&
+        isValidAdminIntegrationKey(incoming(), keyId) &&
+        incoming().keyId == existing().keyId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'provider', 'environment', 'keyPreview', 'fingerprint', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(keyId);
+    }
+
+    // -----------------------------------------------------------------------
+    // 9. /workspace_settings/{settingId} — Admin-Managed AI & Engine Settings
+    // -----------------------------------------------------------------------
+    match /workspace_settings/{settingId} {
+      allow get: if isValidId(settingId) && (isAdmin() || hasActiveWorkspaceProfile());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidWorkspaceSetting(incoming(), settingId) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidWorkspaceSetting(incoming(), settingId) &&
+        incoming().settingId == existing().settingId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'geminiModel', 'geminiApiMode', 'thinkingLevel', 'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // -----------------------------------------------------------------------
+    // 10. /notifications/{notifId} — Real-Time Boss & User Notifications
+    // -----------------------------------------------------------------------
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && (
+        isAdmin() ||
+        (isManagerOrAdmin() && (existing().recipientScope in ['boss', 'users'] || existing().recipientUid == request.auth.uid || existing().actorUid == request.auth.uid)) ||
+        (hasActiveWorkspaceProfile() && (existing().recipientScope == 'users' || (existing().recipientScope == 'user' && existing().recipientUid == request.auth.uid) || existing().actorUid == request.auth.uid))
+      );
+
+      allow list: if isAdmin() ||
+        (isManagerOrAdmin() && resource.data.notifId >= '') ||
+        (hasActiveWorkspaceProfile() && resource.data.recipientScope == 'users') ||
+        (hasActiveWorkspaceProfile() && resource.data.recipientScope == 'user' && resource.data.recipientUid == request.auth.uid) ||
+        (isSignedIn() && resource.data.actorUid == request.auth.uid);
+
+      allow create: if isVerified() &&
+        isValidId(notifId) &&
+        isValidNotification(incoming(), notifId) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          (incoming().recipientScope == 'boss' && (isAdmin() || hasActiveWorkspaceProfile() || incoming().category == 'user_request')) ||
+          (incoming().recipientScope in ['users', 'user'] && isManagerOrAdmin())
+        );
+
+      allow update: if isVerified() &&
+        isValidId(notifId) &&
+        isValidNotification(incoming(), notifId) &&
+        incoming().notifId == existing().notifId &&
+        incoming().category == existing().category &&
+        incoming().recipientScope == existing().recipientScope &&
+        incoming().actorUid == existing().actorUid &&
+        incoming().title == existing().title &&
+        incoming().message == existing().message &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['readBy', 'updatedAt']) && (
+          isAdmin() ||
+          isManagerOrAdmin() ||
+          (hasActiveWorkspaceProfile() && (
+            existing().recipientScope == 'users' ||
+            (existing().recipientScope == 'user' && existing().recipientUid == request.auth.uid)
+          ))
+        );
+
+      allow delete: if isAdmin() && isValidId(notifId);
+    }
+  }
+}

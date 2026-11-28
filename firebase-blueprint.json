@@ -1,0 +1,749 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted marker document granting workspace admin privileges to a user UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "grantedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "WorkspaceUser": {
+      "title": "WorkspaceUser",
+      "description": "Authenticated workspace member profile with RBAC role and assigned team.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "initials": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "manager", "member"]
+        },
+        "teamId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "pending", "disabled"]
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "name",
+        "initials",
+        "title",
+        "role",
+        "teamId",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "Workspace membership access request submitted by a signed-in user for admin review.",
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "requestedTeamId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requestedRole": {
+          "type": "string",
+          "enum": ["member", "manager", "admin"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "requestId",
+        "requesterUid",
+        "email",
+        "name",
+        "requestedTeamId",
+        "requestedRole",
+        "note",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Enterprise team node in the organizational dependency topology.",
+      "type": "object",
+      "properties": {
+        "teamId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "shortCode": {
+          "type": "string",
+          "maxLength": 12
+        },
+        "lead": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "leadTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "initials": {
+          "type": "string",
+          "maxLength": 4
+        },
+        "sla": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "headcount": {
+          "type": "integer"
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "dependencies": {
+          "type": "array"
+        },
+        "confidentialFields": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "teamId",
+        "name",
+        "shortCode",
+        "lead",
+        "leadTitle",
+        "initials",
+        "sla",
+        "headcount",
+        "color",
+        "dependencies",
+        "confidentialFields",
+        "updatedAt"
+      ]
+    },
+    "Decision": {
+      "title": "Decision",
+      "description": "Strategic enterprise decision with AI-analyzed blast radius and lifecycle status.",
+      "type": "object",
+      "properties": {
+        "decisionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "pending_approval", "approved", "reversed"]
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerTeamId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isConfidential": {
+          "type": "boolean"
+        },
+        "classification": {
+          "type": "string",
+          "enum": ["CONFIDENTIAL - EXEC/LEGAL ONLY", "SCOPED TEAM", "ORG-WIDE"]
+        },
+        "blastRadiusScore": {
+          "type": "integer"
+        },
+        "blastRadiusLabel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "affectedHeadcount": {
+          "type": "integer"
+        },
+        "financialExposure": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "slaExposure": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "aiRecommendation": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "approvedAt": {
+          "type": "string"
+        },
+        "reversedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "decisionId",
+        "title",
+        "summary",
+        "status",
+        "ownerId",
+        "ownerTeamId",
+        "isConfidential",
+        "classification",
+        "blastRadiusScore",
+        "blastRadiusLabel",
+        "affectedHeadcount",
+        "financialExposure",
+        "slaExposure",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RippleNode": {
+      "title": "RippleNode",
+      "description": "Downstream team ripple impact record linked to a Decision.",
+      "type": "object",
+      "properties": {
+        "nodeId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "decisionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetTeamId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderHop": {
+          "type": "integer"
+        },
+        "consequence": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "redactedConsequence": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "actionItem": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "tasks": {
+          "type": "array"
+        },
+        "ownerName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "slaCountdown": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "acknowledged": {
+          "type": "boolean"
+        },
+        "blocked": {
+          "type": "boolean"
+        },
+        "blockerReason": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["need_to_know", "org_wide"]
+        },
+        "reversalStep": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "reversalPlaybook": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "active", "completed", "reversed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "nodeId",
+        "decisionId",
+        "targetTeamId",
+        "orderHop",
+        "consequence",
+        "redactedConsequence",
+        "actionItem",
+        "tasks",
+        "ownerName",
+        "dueDate",
+        "slaCountdown",
+        "acknowledged",
+        "blocked",
+        "visibility",
+        "reversalStep",
+        "reversalPlaybook",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable governance and execution event audit entry.",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "enum": ["approval", "reversal", "execution", "governance"]
+        },
+        "actorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["admin", "manager", "member"]
+        },
+        "targetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "logId",
+        "action",
+        "category",
+        "actorUid",
+        "actorEmail",
+        "actorRole",
+        "targetId",
+        "summary",
+        "timestamp"
+      ]
+    },
+    "AdminIntegrationKey": {
+      "title": "AdminIntegrationKey",
+      "description": "Admin-managed external integration API key metadata (masked preview only).",
+      "type": "object",
+      "properties": {
+        "keyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "environment": {
+          "type": "string",
+          "enum": ["production", "staging", "sandbox"]
+        },
+        "keyPreview": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"]
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "keyId",
+        "label",
+        "provider",
+        "environment",
+        "keyPreview",
+        "fingerprint",
+        "status",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceSetting": {
+      "title": "WorkspaceSetting",
+      "description": "Admin-managed workspace configuration including selected Gemini API model and reasoning mode.",
+      "type": "object",
+      "properties": {
+        "settingId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "geminiModel": {
+          "type": "string",
+          "enum": [
+            "gemini-3.1-flash-lite",
+            "gemini-4-hydrogen",
+            "gemini-2.5-flash-lite",
+            "gemini-2.5-flash",
+            "gemini-4-neon",
+            "gemini-4-carbon"
+          ]
+        },
+        "geminiApiMode": {
+          "type": "string",
+          "enum": [
+            "structured_impact_graph",
+            "executive_risk_audit",
+            "rapid_triage"
+          ]
+        },
+        "thinkingLevel": {
+          "type": "string",
+          "enum": ["LOW", "MEDIUM", "HIGH"]
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "settingId",
+        "geminiModel",
+        "geminiApiMode",
+        "thinkingLevel",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Real-time workspace notification for boss (admin/manager) approvals and member updates.",
+      "type": "object",
+      "properties": {
+        "notifId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "user_accepted",
+            "user_completed",
+            "user_request",
+            "boss_added_decision",
+            "boss_added_user",
+            "boss_updated_role"
+          ]
+        },
+        "recipientScope": {
+          "type": "string",
+          "enum": ["boss", "users", "user"]
+        },
+        "recipientUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "targetTeamIds": {
+          "type": "array"
+        },
+        "actorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["admin", "manager", "member"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["cyan", "amber", "emerald", "crimson"]
+        },
+        "route": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "targetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "readBy": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "notifId",
+        "category",
+        "recipientScope",
+        "targetTeamIds",
+        "actorUid",
+        "actorName",
+        "actorRole",
+        "title",
+        "message",
+        "severity",
+        "route",
+        "targetId",
+        "readBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted admin role lookup markers managed exclusively by admins."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/WorkspaceUser" },
+      "description": "Workspace user profiles containing PII; strictly restricted to owner or admin."
+    },
+    "/access_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Pending and reviewed workspace access and role-upgrade requests."
+    },
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Organizational teams and dependency graph edges."
+    },
+    "/decisions/{decisionId}": {
+      "schema": { "$ref": "#/entities/Decision" },
+      "description": "Enterprise decisions with AI blast radius metadata and lifecycle status."
+    },
+    "/ripple_nodes/{nodeId}": {
+      "schema": { "$ref": "#/entities/RippleNode" },
+      "description": "Per-team downstream ripple impact nodes and checklists."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only governance and execution audit logs."
+    },
+    "/admin_integrations/{keyId}": {
+      "schema": { "$ref": "#/entities/AdminIntegrationKey" },
+      "description": "Admin-only external API key registry storing masked previews and fingerprints."
+    },
+    "/workspace_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSetting" },
+      "description": "Admin-managed Gemini API model, endpoint mode, and workspace settings."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Real-time notifications sent to bosses (admins/managers) and workspace users."
+    }
+  }
+}

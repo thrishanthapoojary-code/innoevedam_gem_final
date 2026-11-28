@@ -1,0 +1,8 @@
+{
+  "name": "The Ripple Effect",
+  "description": "Enterprise decision impact intelligence platform with Firebase Auth & Firestore, full Admin Console, 3D ripple topology, and server-side Gemini AI decision analysis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

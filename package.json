@@ -1,0 +1,24 @@
+{
+  "name": "the-ripple-effect",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "NODE_ENV=development tsx server.ts",
+    "start": "node server.ts",
+    "build": "npm run build --workspace=the-ripple-effect-frontend",
+    "preview": "npm run preview --workspace=the-ripple-effect-frontend",
+    "lint": "npm run lint --workspace=the-ripple-effect-frontend"
+  },
+  "dependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@google/genai": "^3.6.1",
+    "@types/express": "^5.0.6",
+    "eslint": "^10.16.0",
+    "express": "^5.3.0",
+    "tsx": "^4.23.15"
+  }
+}

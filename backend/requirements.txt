@@ -1,0 +1,6 @@
+fastapi
+uvicorn[standard]
+firebase-admin
+google-genai
+pydantic>=2.0
+python-dotenv
